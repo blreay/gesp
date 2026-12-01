@@ -32,6 +32,12 @@
       <option value="<%= c %>" <%= filter.category === c ? 'selected' : '' %>><%= c %></option>
       <% }); %>
     </select>
+    <select name="exam">
+      <option value="">全部试卷</option>
+      <% exams.forEach(function(ex){ %>
+      <option value="<%= ex.id %>" data-category="<%= ex.category %>" <%= filter.exam === ex.id ? 'selected' : '' %>><%= ex.title %></option>
+      <% }); %>
+    </select>
     <select name="status">
       <option value="active" <%= filter.status === 'active' ? 'selected' : '' %>>未掌握</option>
       <option value="mastered" <%= filter.status === 'mastered' ? 'selected' : '' %>>已掌握</option>

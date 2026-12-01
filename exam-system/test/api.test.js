@@ -822,3 +822,43 @@ test('试卷历史: 交卷生成做题人/得分/快照，重考保留多条，�
     server.close(); db.close(); rmrf(dir); rmrf(bank);
   }
 });
+
+test('复习页按试卷筛选：下拉随分类收窄，练习会话沿用试卷条件', async () => {
+  const { dir, bank, db, server, base } = await setup();
+  try {
+    const now = Date.now();
+    db.get().prepare(`INSERT INTO exams(id, category, title, subtitle, file, duration_minutes, total_score, tags_json, loaded_at)
+      VALUES ('other_paper', '其他', '另一套试卷', '', '/tmp/none.json', NULL, 100, '[]', ?)`).run(now);
+    const wb = require('../src/services/wrongbook');
+    wb.recordWrong('test_paper_01', 'q1', now);
+    wb.recordWrong('other_paper', 'qx', now);
+
+    let page = await authFetch(base + '/review?status=all&exam=test_paper_01');
+    assert.strictEqual(page.status, 200);
+    let html = await page.text();
+    assert.ok(html.includes('name="exam"'), '筛选栏应有试卷下拉');
+    assert.ok(html.includes('value="test_paper_01" data-category="测试分类" selected'), '当前试卷应被选中');
+    assert.ok(html.includes('1 + 1 = ?'), '应显示该卷的错题');
+    assert.ok(!html.includes('题目已不存在于题库'), '不应混入其他试卷的错题');
+    assert.ok(html.includes('&#34;exam&#34;:&#34;test_paper_01&#34;'), '开始练习应带走试卷条件');
+
+    page = await authFetch(base + '/review?status=all&category=' + encodeURIComponent('其他'));
+    html = await page.text();
+    assert.ok(html.includes('value="other_paper"'), '所选分类下的试卷应出现');
+    assert.ok(!html.includes('value="test_paper_01"'), '其他分类的试卷不应出现在下拉里');
+
+    let r = await post(base, '/api/review/sessions', { filter: { status: 'active', exam: 'test_paper_01' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.total, 1);
+    assert.strictEqual(r.body.items[0].questionId, 'q1');
+
+    r = await post(base, '/api/review/sessions', { filter: { status: 'active', exam: 'other_paper' } });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.items[0].questionId, 'qx');
+
+    r = await post(base, '/api/review/sessions', { filter: { status: 'active', exam: 'no_such_exam' } });
+    assert.strictEqual(r.status, 400);
+  } finally {
+    server.close(); db.close(); rmrf(dir); rmrf(bank);
+  }
+});

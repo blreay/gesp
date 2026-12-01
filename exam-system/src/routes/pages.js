@@ -211,7 +211,8 @@ router.get('/review', (req, res) => {
     status: req.query.status || 'active',
     category: req.query.category || '',
     keyword: req.query.keyword || '',
-    type: req.query.type || 'all'
+    type: req.query.type || 'all',
+    exam: req.query.exam || ''
   };
   let rows = wrongbook.list(filter).map(w => {
     const hit = qb.getQuestion(w.exam_id, w.question_id);
@@ -225,11 +226,14 @@ router.get('/review', (req, res) => {
     return { ...w, type, stem, options };
   });
   if (filter.type !== 'all') rows = rows.filter(w => w.type === filter.type);
-  const categories = [...new Set(qb.listExams().map(e => e.category))];
+  const allExams = qb.listExams();
+  const categories = [...new Set(allExams.map(e => e.category))];
+  const exams = (filter.category ? allExams.filter(e => e.category === filter.category) : allExams)
+    .map(e => ({ id: e.id, title: e.title, category: e.category }));
   res.render('review', {
     title: '错题复习', activeNav: 'review',
     extraCss: ['/css/app.css'], extraJs: ['/js/common.js', '/js/review.js'],
-    rows, filter, categories, renderStem
+    rows, filter, categories, exams, renderStem
   });
 });
 

@@ -58,6 +58,7 @@ function list(filter) {
   if (filter.status === 'active') conds.push("status = 'active'");
   else if (filter.status === 'mastered') conds.push("status = 'mastered'");
   if (filter.category) { conds.push('exam_id IN (SELECT id FROM exams WHERE category = ?)'); params.push(filter.category); }
+  if (filter.exam) { conds.push('w.exam_id = ?'); params.push(filter.exam); }
   if (filter.level && filter.level !== 'all') {
     if (filter.level.endsWith('+')) { conds.push('level >= ?'); params.push(parseInt(filter.level, 10)); }
     else { conds.push('level = ?'); params.push(parseInt(filter.level, 10)); }

@@ -198,6 +198,7 @@ body { background: var(--neutral-25); }
   border-color: var(--brand-400); box-shadow: 0 0 0 3px rgba(41,128,185,.1);
 }
 .filter-bar input { flex: 1; min-width: 160px; }
+.filter-bar select[name="exam"] { max-width: 280px; }
 .wrong-card {
   display: flex; gap: 14px; align-items: flex-start; background: #fff; border-radius: var(--r-lg);
   padding: 18px 22px; margin-bottom: 12px; box-shadow: var(--shadow-sm);

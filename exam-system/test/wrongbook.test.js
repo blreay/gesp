@@ -61,6 +61,23 @@ test('备注与手动状态', () => {
   db.close(); rmrf(dir);
 });
 
+test('list 过滤：试卷，且与分类同时生效', () => {
+  const { db, dir } = setup();
+  db.get().prepare(`INSERT INTO exams(id, category, title, subtitle, file, duration_minutes, total_score, tags_json, loaded_at)
+    VALUES ('e2', '分类乙', '试卷二', '', '/tmp/y.json', NULL, 100, '[]', ?)`).run(Date.now());
+  const wb = require('../src/services/wrongbook');
+  const now = Date.now();
+  wb.recordWrong('e1', 'q1', now);
+  wb.recordWrong('e2', 'q9', now);
+
+  assert.deepStrictEqual(wb.list({ exam: 'e1' }).map(w => w.question_id), ['q1']);
+  assert.deepStrictEqual(wb.list({ exam: 'e2' }).map(w => w.question_id), ['q9']);
+  assert.strictEqual(wb.list({ exam: 'missing' }).length, 0);
+  assert.strictEqual(wb.list({ category: '分类甲', exam: 'e2' }).length, 0);
+  assert.strictEqual(wb.list({ category: '分类甲', exam: 'e1' }).length, 1);
+  db.close(); rmrf(dir);
+});
+
 test('list 过滤：级别 / 状态 / 关键字', () => {
   const { db, dir } = setup();
   const wb = require('../src/services/wrongbook');

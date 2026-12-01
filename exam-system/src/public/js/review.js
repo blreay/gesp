@@ -314,7 +314,14 @@
   // --- Issue 4: auto-apply filters on change ---
   const filterForm = document.querySelector('.filter-bar');
   document.querySelectorAll('.filter-bar select').forEach(s => {
-    s.addEventListener('change', () => filterForm.requestSubmit());
+    s.addEventListener('change', () => {
+      if (s.name === 'category') {
+        const examSel = filterForm.querySelector('select[name="exam"]');
+        const opt = examSel && examSel.selectedOptions[0];
+        if (opt && opt.dataset.category && s.value && opt.dataset.category !== s.value) examSel.value = '';
+      }
+      filterForm.requestSubmit();
+    });
   });
   const kwInput = document.querySelector('.filter-bar input[name="keyword"]');
   let kwTimer = null;

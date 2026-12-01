@@ -285,7 +285,7 @@ router.post('/judge', asyncH(async (req, res) => {
 }));
 
 // ---- 错题复习 ----
-const ALLOWED_SESSION_FILTER_KEYS = ['level', 'status', 'category', 'keyword', 'type'];
+const ALLOWED_SESSION_FILTER_KEYS = ['level', 'status', 'category', 'keyword', 'type', 'exam'];
 
 router.post('/review/sessions', asyncH(async (req, res) => {
   const filter = {};
