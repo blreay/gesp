@@ -35,24 +35,26 @@ for (const f of files) {
   const sec = o.sections || [];
   const fill = sec[0], prog = sec[1];
   const progN = prog && Array.isArray(prog.questions) ? prog.questions.length : 0;
+  // --prog-n 0：纯客观题改造卷（源卷无编程题），只允许 1 个 fill section，跳过全部 prog 检查
+  const pureFill = PROG_N_EXPECT === 0;
   const checks = {
     validate: errs.length === 0,
     noCategory: o.exam.category === undefined,
     idPrefix: !ID_PREFIX || String(o.exam.id).startsWith(ID_PREFIX),
     total: o.exam.total_score === FILL_N * FILL_SCORE + progN * PROG_SCORE,
     progNExpect: PROG_N_EXPECT === null || progN === PROG_N_EXPECT,
-    twoSec: sec.length === 2,
+    twoSec: pureFill ? sec.length === 1 : sec.length === 2,
     fillN: !!fill && fill.question_type === 'fill' && fill.score_per_question === FILL_SCORE && fill.questions.length === FILL_N,
     idsSeq: !!fill && fill.questions.every((q, k) => q.id === 'f' + (k + 1)),
-    prog: !!prog && prog.question_type === 'programming' && prog.score_per_question === PROG_SCORE &&
-      prog.questions.every((q, k) => q.id === 'prog' + (k + 1)),
-    progFields: !!prog && prog.questions.every(q => q.title && q.source),   // title/source 必填（基线教训：曾缺 title）
+    prog: pureFill ? !prog : (!!prog && prog.question_type === 'programming' && prog.score_per_question === PROG_SCORE &&
+      prog.questions.every((q, k) => q.id === 'prog' + (k + 1))),
+    progFields: pureFill ? true : (!!prog && prog.questions.every(q => q.title && q.source)),   // title/source 必填（基线教训：曾缺 title）
     answers: !!fill && fill.questions.every(q => typeof q.answer === 'string' ? q.answer.trim() !== ''
       : Array.isArray(q.answer) && q.answer.length > 0 && q.answer.every(a => typeof a === 'string' && a.trim() !== '')),
     knowledge: !!fill && fill.questions.every(q => Array.isArray(q.knowledge) && q.knowledge.length > 0),
     expl: !!fill && fill.questions.every(q => typeof q.explanation === 'string' && q.explanation.length > 10 && q.explanation.includes('原卷')),
-    progAns: !!prog && prog.questions.every(q => q.answer && q.answer.reference_code && q.answer.test_program &&
-      Array.isArray(q.samples) && q.samples.length > 0 && q.answer.solution),
+    progAns: pureFill ? true : (!!prog && prog.questions.every(q => q.answer && q.answer.reference_code && q.answer.test_program &&
+      Array.isArray(q.samples) && q.samples.length > 0 && q.answer.solution)),
     uniq: o.exam.id !== undefined && !ids.has(o.exam.id),
   };
   ids.add(o.exam.id);

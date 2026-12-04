@@ -41,6 +41,8 @@ description: "把选择题+判断题形式的试卷（PDF、网页、粘贴文�
 ### 3. 每份卷一个 fork 并行转化
 - 用 Agent 工具、`subagent_type: "fork"`（继承父模型，满足"子 agent 与父同模型"约束），
   prompt = 手册路径 + 该 fork 分到的源文件与输出文件。
+  **若环境无 "fork" 类型**（报错 `Agent type 'fork' not found`），改用 `general-purpose`，
+  prompt 与纪律完全一致，同样后台并行（`run_in_background: true`）等 task-notification。
 - fork 运行期间**不轮询、不重复其工作**，等 task-notification；同一 fork 可用 SendMessage 续派修错。
 - 卷数多时分批派发，避免同时十几个重编译任务。
 
@@ -48,11 +50,13 @@ description: "把选择题+判断题形式的试卷（PDF、网页、粘贴文�
 ```sh
 export PATH="$HOME/.nvm/versions/node/v20.18.0/bin:$PATH"   # 本机 node 20.18.0
 cd /home/admin/git/richie_gesp/exam-system
-node <skill>/templates/lint.js --bank question_bank/<目标目录> [--fill-n 50] [--fill-score 1] [--prog-score 25]
+node <skill>/templates/lint.js --bank question_bank/<目标目录> [--fill-n 50] [--fill-score 1] [--prog-score 25] [--prog-n 2] [--id-prefix gesp_]
 node scripts/verify_bank.js <bank_root>       # bank_root 下只放目标目录（可 symlink），逐题必须显示 OK，不能只看总数
 node <skill>/templates/e2e.js --app /tmp/e2e_<批次> --category <目标目录> [--fill-n 50]
 ```
 - lint：结构/契约/独立性/答案泄露（"（填：A/B）"限定格式选项组属合法消歧设计，已豁免）。
+  **源卷无编程题（纯客观题改造）时传 `--prog-n 0`**：lint 转为要求"单 fill section、无 prog 节"，跳过全部编程检查；
+  此时 e2e.js 也自动适配（无 sections[1] → progN=0 → 满分=填空满分）。填空数 = total_score（每空 1 分）。
 - verify_bank：参考程序过样例 + 判题程序判参考全过。
 - e2e：隔离应用副本 + 独立 DB，把每套卷**按内嵌答案完整做一遍**（客观题全对、总分=客观满分），
   另做一题故意答错的反向抽查。⚠️ node:test 断言失败会挂死 runner，隔离脚本一律 `process.exit`。
