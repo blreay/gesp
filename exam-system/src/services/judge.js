@@ -9,6 +9,9 @@ const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const TMP_DIR = path.join(DATA_DIR, 'judge_tmp');
 const CXX = process.env.CXX || 'g++';
 const CXXFLAGS = ['-O2', '-std=c++14'];
+const JUDGEKIT_PATH = path.join(__dirname, '..', 'judge', 'judgekit.h');
+const CASE_FIELD_CAP = 256 * 1024;       // 单文件内容截断帽
+const CASES_TOTAL_CAP = 8 * 1024 * 1024; // 单提交 cases_json 总量帽
 // Fork-bomb 防护：取当前用户线程数 + 64 作为 RLIMIT_NPROC 上限
 const NPROC_LIMIT = (() => {
   try {
@@ -43,7 +46,10 @@ const OUTPUT_CAP = 1024 * 1024; // 1 MB per stream
 
 function runCmd(args, opts) {
   return new Promise(resolve => {
-    const child = spawn(args[0], args.slice(1), { cwd: opts.cwd, detached: true });
+    const child = spawn(args[0], args.slice(1), {
+      cwd: opts.cwd, detached: true,
+      env: opts.env ? Object.assign({}, process.env, opts.env) : undefined
+    });
     let stdout = '', stderr = '', killed = false, truncated = false;
 
     function killGroup() {
@@ -66,6 +72,31 @@ function runCmd(args, opts) {
     child.on('error', e => { clearTimeout(timer); resolve({ code: -1, stdout, stderr: stderr + '\n' + e.message, killed }); });
     child.on('close', code => { clearTimeout(timer); resolve({ code, stdout, stderr, killed }); });
   });
+}
+
+// 读取 kit 工件：cases/result.json + 每 case 三文件 → { cases, passed, total, capped } 或 null（回退文本模式）
+function collectCases(workDir) {
+  const caseDir = path.join(workDir, 'cases');
+  let meta;
+  try { meta = JSON.parse(fs.readFileSync(path.join(caseDir, 'result.json'), 'utf8')); }
+  catch (e) { return null; }
+  if (!meta || !Array.isArray(meta.cases)) return null;
+  const readOne = (i, kind) => {
+    try {
+      const p = path.join(caseDir, 'case_' + String(i).padStart(2, '0') + '_' + kind + '.txt');
+      const s = fs.readFileSync(p, 'utf8');
+      return s.length > CASE_FIELD_CAP ? s.slice(0, CASE_FIELD_CAP) + '\n[内容过大已截断]' : s;
+    } catch (e) { return null; }
+  };
+  const cases = [];
+  let bytes = 0, capped = false;
+  for (const c of meta.cases) {
+    const input = readOne(c.i, 'in'), actual = readOne(c.i, 'out'), expected = readOne(c.i, 'exp');
+    for (const s of [input, actual, expected]) if (s) bytes += s.length;
+    if (bytes > CASES_TOTAL_CAP) { capped = true; break; }
+    cases.push({ i: c.i, pass: !!c.pass, input, actual, expected });
+  }
+  return { cases, passed: meta.passed, total: meta.total, capped };
 }
 
 function cleanupWorkDirs() {
@@ -92,8 +123,10 @@ function judge({ examId, questionId, attemptId, code }) {
     const workDir = fs.mkdtempSync(path.join(TMP_DIR, 'sub_'));
     fs.writeFileSync(path.join(workDir, 'main.cpp'), code);
     fs.writeFileSync(path.join(workDir, 'test.cpp'), testProgram);
+    fs.copyFileSync(JUDGEKIT_PATH, path.join(workDir, 'judgekit.h'));
 
     let status = 'RUNTIME_ERROR', detail = '', allPassed = false;
+    let collected = null;
     const logs = [];
 
     // 1. 编译学生代码
@@ -114,7 +147,8 @@ function judge({ examId, questionId, attemptId, code }) {
     }
     // 3. 运行评测（资源限制）
     r = await runCmd(['bash', '-c', 'ulimit -v 512000 -u ' + NPROC_LIMIT + ' -t ' + (runT + 5) + '; exec ./tester ./student'], {
-      cwd: workDir, timeout: runT * 1000 + 5000
+      cwd: workDir, timeout: runT * 1000 + 5000,
+      env: { JUDGE_CASE_DIR: path.join(workDir, 'cases') }
     });
     logs.push({ step: '运行测试程序', cmd: './tester ./student   (ulimit -v 512000 -u ' + NPROC_LIMIT + ' -t ' + (runT + 5) + ')', exitCode: r.code, killed: !!r.killed, output: ((r.stdout || '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '')).slice(0, 20000) });
     if (r.killed) {
@@ -130,6 +164,7 @@ function judge({ examId, questionId, attemptId, code }) {
       status = 'PARTIAL_PASS';
       detail = r.stdout + (r.stderr ? '\n[stderr]\n' + r.stderr : '');
     }
+    if (status === 'ALL_PASS' || status === 'PARTIAL_PASS') collected = collectCases(workDir);
     return finish();
 
     function finish() {
@@ -142,12 +177,13 @@ function judge({ examId, questionId, attemptId, code }) {
       };
       const reason = REASONS[status] || '';
       const info = db.get().prepare(`INSERT INTO prog_submissions
-        (exam_id, question_id, attempt_id, code, compile_ok, all_passed, result_summary, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (exam_id, question_id, attempt_id, code, compile_ok, all_passed, result_summary, cases_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         examId, questionId, attemptId || null, code,
         status === 'COMPILE_ERROR' ? 0 : 1,
         allPassed ? 1 : 0,
         (status + '\n' + detail).slice(0, 60000),
+        collected ? JSON.stringify(collected) : null,
         Date.now()
       );
       const submissionId = Number(info.lastInsertRowid);
@@ -157,7 +193,8 @@ function judge({ examId, questionId, attemptId, code }) {
           .run(attemptId, questionId, String(submissionId));
       }
       cleanupWorkDirs();
-      return { status, allPassed, passed: null, total: null, detail, submissionId, logs, reason };
+      return { status, allPassed, passed: null, total: null, detail, submissionId, logs, reason,
+        cases: collected ? collected.cases : null };
     }
   });
 }

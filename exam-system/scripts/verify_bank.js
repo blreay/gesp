@@ -41,6 +41,7 @@ for (const cat of fs.readdirSync(BANK)) {
         try {
           fs.writeFileSync(path.join(work, 'ref.cpp'), q.answer.reference_code);
           fs.writeFileSync(path.join(work, 'test.cpp'), q.answer.test_program);
+          fs.copyFileSync(path.join(__dirname, '..', 'src', 'judge', 'judgekit.h'), path.join(work, 'judgekit.h'));
           run('g++', ['-O2', '-std=c++14', '-o', 'ref', 'ref.cpp'], { cwd: work });
           run('g++', ['-O2', '-std=c++14', '-o', 'tester', 'test.cpp'], { cwd: work });
           execFileSync('bash', ['-c', './tester ./ref'], { cwd: work, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
