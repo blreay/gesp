@@ -41,3 +41,14 @@ test('db: 重复 init 幂等（默认值不覆盖已有设置）', () => {
   assert.strictEqual(db.getSettingInt('remind_interval_minutes'), 3);
   db.close(); rmrf(dir);
 });
+
+test('db: schema v6 — prog_submissions 含 cases_json 列', () => {
+  const dir = tmpDir('exam-db-');
+  const db = require('../src/services/db');
+  db.init(path.join(dir, 'v6.db'));
+  const cols = db.get().prepare('PRAGMA table_info(prog_submissions)').all().map(c => c.name);
+  assert.ok(cols.includes('cases_json'), 'cases_json 列缺失: ' + cols.join(','));
+  assert.strictEqual(db.getSetting('schema_version'), String(db.CURRENT_SCHEMA_VERSION));
+  assert.strictEqual(db.getSetting('schema_version'), '6');
+  db.close(); rmrf(dir);
+});

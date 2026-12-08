@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS prog_submissions (
   compile_ok INTEGER NOT NULL,
   all_passed INTEGER NOT NULL,
   result_summary TEXT NOT NULL,
+  cases_json TEXT,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_progsub_q ON prog_submissions(exam_id, question_id);
@@ -159,7 +160,8 @@ const DEFAULT_SETTINGS = {
 // 数据库结构版本号。版本2：新增 exam_log 表。版本3：exam_attempts 新增 score_fill 列（填空题得分）。
 // 版本4：新增 users / auth_sessions 表（登录与用户管理），并播种默认管理员 admin/admin123。
 // 版本5：新增 exam_history 表（交卷快照），exam_attempts 新增 username 列（做题人）。
-const CURRENT_SCHEMA_VERSION = 5;
+// 版本6：prog_submissions 新增 cases_json 列（judgekit 结构化 per-case 判题结果，JSON 文本，可 NULL）。
+const CURRENT_SCHEMA_VERSION = 6;
 
 const USERS_DDL = `
 CREATE TABLE IF NOT EXISTS users (
@@ -182,6 +184,9 @@ CREATE INDEX IF NOT EXISTS idx_authsess_user ON auth_sessions(username);
 
 // 迁移钩子：key=目标版本号，value=(db)=>{...}。
 const MIGRATIONS = {
+  6: (db) => {
+    db.exec(`ALTER TABLE prog_submissions ADD COLUMN cases_json TEXT`);
+  },
   5: (db) => {
     db.exec(`ALTER TABLE exam_attempts ADD COLUMN username TEXT NOT NULL DEFAULT ''`);
     db.exec(`CREATE TABLE IF NOT EXISTS exam_history (
