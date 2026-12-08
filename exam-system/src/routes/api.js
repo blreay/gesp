@@ -284,6 +284,39 @@ router.post('/judge', asyncH(async (req, res) => {
   res.json(r);
 }));
 
+// ---- 编程提交详情与 per-case 工件下载 ----
+// cases_json 结构: { cases: [{i, pass, input, actual, expected}], passed, total, capped }
+function loadCases(sid) {
+  const row = db.get().prepare('SELECT cases_json FROM prog_submissions WHERE id = ?').get(Number(sid));
+  if (!row || !row.cases_json) return null;
+  try { return JSON.parse(row.cases_json); } catch (e) { return null; }
+}
+
+router.get('/submissions/:sid', asyncH(async (req, res) => {
+  const row = db.get().prepare(
+    'SELECT id, exam_id, question_id, attempt_id, compile_ok, all_passed, result_summary, created_at FROM prog_submissions WHERE id = ?'
+  ).get(Number(req.params.sid));
+  if (!row) return res.status(404).json({ error: '提交记录不存在' });
+  const data = loadCases(row.id);
+  res.json({ ...row, cases: data ? data.cases : null });
+}));
+
+router.get('/submissions/:sid/case/:i/:kind', asyncH(async (req, res) => {
+  const kind = req.params.kind;
+  if (!['in', 'out', 'exp'].includes(kind)) return res.status(404).send('非法的文件类型');
+  const data = loadCases(req.params.sid);
+  if (!data) return res.status(404).send('该提交无 per-case 工件记录');
+  const c = (data.cases || []).find(x => String(x.i) === String(req.params.i));
+  if (!c) return res.status(404).send('用例不存在');
+  const field = kind === 'in' ? 'input' : kind === 'out' ? 'actual' : 'expected';
+  const content = c[field];
+  if (content === null || content === undefined) return res.status(404).send('该文件内容未保留');
+  const fname = 'case_' + String(req.params.i).padStart(2, '0') + '_' + kind + '.txt';
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + fname + '"');
+  res.send(content);
+}));
+
 // ---- 错题复习 ----
 const ALLOWED_SESSION_FILTER_KEYS = ['level', 'status', 'category', 'keyword', 'type', 'exam'];
 

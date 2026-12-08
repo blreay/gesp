@@ -862,3 +862,61 @@ test('复习页按试卷筛选：下拉随分类收窄，练习会话沿用试�
     server.close(); db.close(); rmrf(dir); rmrf(bank);
   }
 });
+
+// kit 夹具版 setup：注入 tester_kit.cpp 后起应用（admin cookie）
+async function setupKitBank() {
+  const dir = tmpDir('exam-db-');
+  const bank = tmpDir('exam-bank-');
+  fs.mkdirSync(path.join(bank, '测试分类'), { recursive: true });
+  let raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'bank', '测试分类', '测试卷.exam.json'), 'utf8');
+  const tester = fs.readFileSync(path.join(__dirname, 'fixtures', 'cpp', 'tester_kit.cpp'), 'utf8');
+  raw = raw.replace('TESTER_PLACEHOLDER_SOURCE', JSON.stringify(tester).slice(1, -1));
+  fs.writeFileSync(path.join(bank, '测试分类', '测试卷.exam.json'), raw);
+  const db = require('../src/services/db');
+  db.init(path.join(dir, 't.db'));
+  require('../src/services/questionbank').scan(bank);
+  const { server, base, cookie } = await startApp();
+  COOKIE = cookie;
+  return { dir, bank, db, server, base };
+}
+
+test('api: per-case 工件下载路由 + 提交详情', async () => {
+  const { dir, bank, db, server, base } = await setupKitBank();
+  const code = fs.readFileSync(path.join(__dirname, 'fixtures', 'cpp', 'wa.cpp'), 'utf8');
+  const jr = await post(base, '/api/judge', { examId: 'test_paper_01', questionId: 'prog1', code });
+  assert.strictEqual(jr.status, 200);
+  const sid = jr.body.submissionId;
+  assert.ok(Array.isArray(jr.body.cases) && jr.body.cases.length === 2);
+
+  // 三 kind 下载
+  const dl = async (i, kind) => {
+    const r = await authFetch(`${base}/api/submissions/${sid}/case/${i}/${kind}`);
+    return { status: r.status, cd: r.headers.get('content-disposition') || '', text: await r.text() };
+  };
+  const c1in = await dl(1, 'in');
+  assert.strictEqual(c1in.status, 200);
+  assert.strictEqual(c1in.text, '1 2');
+  assert.ok(c1in.cd.includes('case_01_in.txt'), 'Content-Disposition: ' + c1in.cd);
+  const c2out = await dl(2, 'out');
+  assert.strictEqual(c2out.status, 200);
+  assert.ok(c2out.text.includes('13'));
+  const c2exp = await dl(2, 'exp');
+  assert.strictEqual(c2exp.text, '12');
+
+  // 404 家族：不存在的提交 / 越界 case / 非法 kind
+  assert.strictEqual((await authFetch(base + '/api/submissions/999999/case/1/in')).status, 404);
+  assert.strictEqual((await authFetch(base + `/api/submissions/${sid}/case/9/in`)).status, 404);
+  assert.strictEqual((await authFetch(base + `/api/submissions/${sid}/case/1/badkind`)).status, 404);
+  assert.strictEqual((await authFetch(base + '/api/submissions/999999')).status, 404);
+
+  // 提交详情
+  const d = await get(base, '/api/submissions/' + sid);
+  assert.strictEqual(d.status, 200);
+  assert.deepStrictEqual(d.body.cases.map(c => c.pass), [true, false]);
+  assert.strictEqual(d.body.question_id, 'prog1');
+
+  // 未登录 → 401
+  assert.strictEqual((await fetch(base + `/api/submissions/${sid}/case/1/in`)).status, 401);
+
+  server.close(); db.close(); rmrf(dir); rmrf(bank);
+});
