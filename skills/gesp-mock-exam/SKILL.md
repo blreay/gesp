@@ -125,12 +125,17 @@ ls -la <真题目录>/*.pdf
 
 ## 测试程序要求
 - 接受命令行参数（考生程序路径）
-- 用临时文件传输入，捕获输出
 - 至少 10 组测试数据
 - 表格展示失败用例
+- **采用 judgekit 标准判题套件**（与考试系统题库同规范，便于日后直接内嵌为 `answer.test_program`）：
+  - `#include "judgekit.h"`（头文件在考试系统 `src/judge/judgekit.h`，本地验证时拷到编译目录）
+  - 每个用例判定点调一次 `jk::record(input, actual, expected, ok)`，落盘该用例输入/输出/期望三工件
+    （也可 `jk::runStudent(exe, input)` 运行考生程序 + `jk::verdict(expected, ok)`，kit 代管临时文件）
+  - 用例循环结束后、main 末尾 return 前调且只调一次 `jk::finish();`（写 result.json）
+  - 退出码：全过 return 0，否则 return 1；红线：judgekit 只增加工件落盘，不改变判题结论
 
 ## 验证步骤
-生成完后，编译测试程序和参考答案，运行测试确认全部通过。
+生成完后，编译测试程序和参考答案（judgekit.h 与测试程序同目录），以 `JUDGE_CASE_DIR` 指定工件目录运行测试，确认全部通过且 result.json 中 passed==total。
 ```
 
 等待所有 agent 完成。
@@ -255,7 +260,7 @@ done
 ## 注意事项
 
 1. **答案正确性**：所有计算题必须验证，代码跟踪题手动推演
-2. **测试程序**：必须编译通过且参考答案全部通过测试
+2. **测试程序**：必须编译通过且参考答案全部通过测试；judgekit 工件齐全（result.json 的 passed==total、每用例三工件文件存在）
 3. **不重复**：各套试卷之间题目不重复，编程题主题不重复
 4. **交互功能**：所有试卷必须具备完整交互功能（判卷、错题高亮、复制）
 5. **并行生成**：利用 Agent 工具并行生成，但每个 agent 最多处理 2 套避免 token 超限

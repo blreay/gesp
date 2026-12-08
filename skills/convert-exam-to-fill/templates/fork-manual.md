@@ -97,11 +97,15 @@ samples（源卷全部样例，input/output 原样）、answer={ reference_code,
 - reference_code：优先用源卷"参考程序"（原样转录）；**必须 g++ 编译并跑全部 samples 比对输出**，
   不一致就修（并在报告说明——源卷参考程序确实可能印错）；源卷无参考程序则自写并验证。
 - solution：几句话思路 + 复杂度。
-- test_program：**严格模仿 real_2026_09_l3 的结构**——argv[1] 为考生可执行文件路径；
+- test_program：**严格模仿 real_2026_09_l3 的结构**（已 judgekit 化，以其为准）——argv[1] 为考生可执行文件路径；
   用例 = 源卷样例 + 数据范围边界 + 若干随机压测（规模贴近上限）；期望值用独立实现的 expected() 算或硬编码；
-  每个用例写输入文件→`system("\"exe\" < in > out 2>/dev/null")`→解析输出与期望比对（按 output_format 解析，
-  多整数按空格/换行宽容读取）；失败打印 `[FAIL] case N: ...`；最后打印 `Results: X/Y passed`；
-  全过 return 0 否则 return 1。临时文件名加本卷前缀避免冲突。
+  开头 `#include "judgekit.h"`（判题时 judge.js 会把 `src/judge/judgekit.h` 自动拷进编译目录，无需题库携带）；
+  每个用例判定点调一次 `jk::record(input, actual, expected, ok)` 落盘输入/输出/期望三工件并记账
+  （也可用 `jk::runStudent(exe, input)` 运行考生程序 + `jk::verdict(expected, ok)` 的组合，kit 会代管临时文件）；
+  比对按 output_format 解析、多整数按空格/换行宽容读取；失败打印 `[FAIL] case N: ...`；
+  用例循环结束后、main 末尾 return 之前调且只调一次 `jk::finish();`（写 result.json，缺失会导致前端拿不到 per-case 明细）；
+  最后打印 `Results: X/Y passed`；全过 return 0 否则 return 1。
+  红线：退出码语义、比较逻辑、用例数量与旧式写法完全一致——judgekit 只增加工件落盘，不改变判题结论。
 
 ## 质量红线
 
@@ -142,9 +146,11 @@ console.log("fillN:",f.questions.length==={{FILL_N}},"ids:",f.questions.every((q
 '
 # 编程题双验证：reference 过 samples；test_program 判 reference 全过
 cd /tmp/progchk_{{EXAM_ID}}
+cp {{APP_DIR}}/src/judge/judgekit.h .   # test_program 依赖 judgekit.h
 node -e 'const o=require("{{APP_DIR}}/question_bank/{{TARGET_DIR}}/{{OUT_FILE}}");const fs=require("fs");o.sections[1].questions.forEach((q,i)=>{fs.writeFileSync("ref"+i+".cpp",q.answer.reference_code);fs.writeFileSync("tp"+i+".cpp",q.answer.test_program);});'
 for i in $(seq 0 $(( {{PROG_N}} - 1 )) ); do g++ -std=c++14 -o ref$i ref$i.cpp && g++ -std=c++14 -o tp$i tp$i.cpp; done
-for i in $(seq 0 $(( {{PROG_N}} - 1 )) ); do ./tp$i "$PWD/ref$i"; echo "tp$i rc=$?"; done   # 全部 rc=0 且 Results: N/N
+for i in $(seq 0 $(( {{PROG_N}} - 1 )) ); do mkdir -p cases$i; JUDGE_CASE_DIR=$PWD/cases$i ./tp$i "$PWD/ref$i"; echo "tp$i rc=$?"; done   # 全部 rc=0 且 Results: N/N
+for i in $(seq 0 $(( {{PROG_N}} - 1 )) ); do node -e 'const r=require(process.argv[1]);console.log(process.argv[2],"result.json:",r.passed+"/"+r.total)' "$PWD/cases$i/result.json" "tp$i"; done   # 每卷 result.json 存在且 passed==total
 ```
 （任何一项不过就修到全过。）
 
