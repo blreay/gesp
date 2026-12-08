@@ -920,3 +920,23 @@ test('api: per-case 工件下载路由 + 提交详情', async () => {
 
   server.close(); db.close(); rmrf(dir); rmrf(bank);
 });
+
+test('pages: 编程题页对普通用户隐藏测试程序/参考代码，保留题解', async () => {
+  const { dir, bank, db, server, base } = await setupKitBank();
+  const kid = await kidSession(base);
+
+  const adminHtml = await (await authFetch(base + '/exam/test_paper_01/prog/prog1')).text();
+  assert.ok(adminHtml.includes('jk::runStudent'), 'admin 应看到测试程序源码');
+  assert.ok(adminHtml.includes('REF_CODE_MARKER_9x7'), 'admin 应看到参考代码');
+  assert.ok(adminHtml.includes('SOLUTION_MARKER_9x7'), 'admin 应看到题解');
+
+  const kidFetch = (url) => fetch(base + url, { headers: { Cookie: kid.cookie } });
+  for (const url of ['/exam/test_paper_01/prog/prog1', '/prog/practice/test_paper_01/prog1']) {
+    const html = await (await kidFetch(url)).text();
+    assert.ok(!html.includes('jk::runStudent'), url + ' 普通用户不应拿到测试程序');
+    assert.ok(!html.includes('REF_CODE_MARKER_9x7'), url + ' 普通用户不应拿到参考代码');
+    assert.ok(html.includes('SOLUTION_MARKER_9x7'), url + ' 题解文字应保留');
+    assert.ok(html.includes('测试程序源码对普通用户隐藏'), url + ' 应显示占位说明');
+  }
+  server.close(); db.close(); rmrf(dir); rmrf(bank);
+});

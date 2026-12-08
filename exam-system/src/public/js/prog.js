@@ -263,7 +263,8 @@
   const codeBlock = document.getElementById('solutionCodeBlock');
   const refCode = (document.getElementById('refCodeTpl') || {}).content
     ? document.getElementById('refCodeTpl').content.textContent : '';
-  if (codeTitle && codeBlock) {
+  // 普通用户 refCode 为空（服务端已剥离），此时不注册双击切换，杜绝切出误导态
+  if (codeTitle && codeBlock && refCode.trim()) {
     const testProgramCode = codeBlock.textContent;
     codeTitle.addEventListener('dblclick', () => {
       if (codeBlock.dataset.mode === 'ref') {

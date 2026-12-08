@@ -51,8 +51,8 @@
           "samples": [ { "input": "1 2", "output": "3" } ],
           "constraints": "1 ≤ a, b ≤ 100",
           "answer": {
-            "reference_code": "#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b;}",
-            "solution": "直接相加",
+            "reference_code": "// REF_CODE_MARKER_9x7\n#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b;}",
+            "solution": "直接相加 SOLUTION_MARKER_9x7",
             "test_program": "TESTER_PLACEHOLDER_SOURCE"
           }
         }

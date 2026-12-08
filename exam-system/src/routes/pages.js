@@ -133,6 +133,15 @@ function renderProg(req, res, mode) {
   if (!exam) return res.status(404).send('试卷不存在');
   const hit = qb.getQuestion(examId, qid);
   if (!hit || hit.question.type !== 'programming') return res.status(404).send('编程题不存在');
+  // 角色剥离：普通用户不下发两份代码（测试程序/参考代码），题解文字保留。
+  // 数据一旦进入客户端即视为泄露（页面源码可见），因此必须在服务端剥掉，不依赖前端隐藏。
+  const isAdmin = !!(req.user && req.user.role === 'admin');
+  let question = hit.question;
+  if (!isAdmin && question.answer) {
+    question = JSON.parse(JSON.stringify(question));
+    delete question.answer.test_program;
+    delete question.answer.reference_code;
+  }
   const meta = db.get().prepare('SELECT * FROM exams WHERE id = ?').get(examId);
   const s = db.allSettings();
   const page = { mode, examId, qid, attemptId: null, deadlineAt: null, sessionId: null, wrongId: null, submissions: [], initialCode: '' };
@@ -146,23 +155,23 @@ function renderProg(req, res, mode) {
     }
     // 只看本次 attempt 的提交，避免多用户/多次考试之间互相泄露代码
     if (att) {
-      page.submissions = d.prepare('SELECT * FROM prog_submissions WHERE exam_id = ? AND question_id = ? AND attempt_id = ? ORDER BY id DESC LIMIT 100').all(examId, qid, att.id);
+      page.submissions = d.prepare('SELECT id, exam_id, question_id, attempt_id, code, compile_ok, all_passed, result_summary, created_at FROM prog_submissions WHERE exam_id = ? AND question_id = ? AND attempt_id = ? ORDER BY id DESC LIMIT 100').all(examId, qid, att.id);
     } else {
       page.submissions = [];
     }
   } else {
     page.sessionId = req.query.session ? Number(req.query.session) : null;
     page.wrongId = req.query.wrong ? Number(req.query.wrong) : null;
-    page.submissions = d.prepare('SELECT * FROM prog_submissions WHERE exam_id = ? AND question_id = ? ORDER BY id DESC LIMIT 50').all(examId, qid);
+    page.submissions = d.prepare('SELECT id, exam_id, question_id, attempt_id, code, compile_ok, all_passed, result_summary, created_at FROM prog_submissions WHERE exam_id = ? AND question_id = ? ORDER BY id DESC LIMIT 50').all(examId, qid);
   }
   if (page.submissions.length) page.initialCode = page.submissions[0].code;
-  // 【题解信息】栏（题解/参考代码/测试程序）对所有登录用户可见：编程题学习需要看题解。
-  // 因此这里下发完整题目，不走 stripQuestionForRole（考试页/复习页的剥离逻辑不变）。
+  // 【题解信息】栏对所有登录用户可见（编程题学习需要看题解文字）；但测试程序与参考代码
+  // 两份源码只对管理员下发（普通用户已在上面 delete 掉，页面显示占位说明）。
   res.render('prog', {
     title: hit.question.title, activeNav: 'exam',
     extraCss: ['/css/prog.css'], extraJs: ['/js/common.js', '/js/prog.js'],
-    exam: stripExamForRole(exam, req.user), meta, question: hit.question,
-    canSeeSolution: true, page, renderStem,
+    exam: stripExamForRole(exam, req.user), meta, question,
+    canSeeSolution: true, canSeeCode: isAdmin, page, renderStem,
     backHref: mode === 'exam' ? '/exam/' + examId : '/review' + (page.sessionId ? '/session/' + page.sessionId : '')
   });
 }
