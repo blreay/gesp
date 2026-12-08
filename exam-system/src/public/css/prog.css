@@ -91,6 +91,16 @@ body { background: var(--neutral-25); }
   max-height: 260px; overflow: auto; line-height: 1.6;
 }
 .sub-item.open .sub-code { display: block; }
+/* per-case 判题结果（提交记录内，随展开显示） */
+.sub-cases { display: none; padding: 10px 14px; }
+.sub-item.open .sub-cases { display: block; }
+/* per-case 判题结果表格 */
+.case-table { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 13px; }
+.case-table th, .case-table td { border: 1px solid var(--neutral-75, #ddd); padding: 4px 8px; text-align: left; }
+.case-table th { background: var(--neutral-10, rgba(0,0,0,.04)); }
+.case-table td a { color: var(--brand-500, #2b6cb0); text-decoration: none; }
+.case-table td a:hover { text-decoration: underline; }
+#resultCases .case-table { margin-top: 10px; }
 
 /* ===== Right panel: editor (dark theme) ===== */
 .prog-right { flex: 1; display: flex; flex-direction: column; background: #1e1e1e; min-width: 0; }

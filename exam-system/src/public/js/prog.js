@@ -102,7 +102,7 @@
       const r = await App.postJSON('/api/judge', { examId: PAGE.examId, questionId: PAGE.qid, attemptId: PAGE.attemptId, code });
       renderResult(r);
       renderLog(r);
-      prependSub({ created_at: Date.now(), status: r.status, all_passed: r.allPassed ? 1 : 0, compile_ok: r.status === 'COMPILE_ERROR' ? 0 : 1, code });
+      prependSub({ id: r.submissionId, created_at: Date.now(), status: r.status, all_passed: r.allPassed ? 1 : 0, compile_ok: r.status === 'COMPILE_ERROR' ? 0 : 1, code, cases: r.cases });
       if (PAGE.mode === 'practice' && PAGE.sessionId && PAGE.wrongId) {
         try {
           const v = await App.postJSON('/api/review/sessions/' + PAGE.sessionId + '/prog', { wrongId: PAGE.wrongId, allPassed: r.allPassed });
@@ -140,6 +140,8 @@
       panel.classList.add('rt');
       content.textContent = '⚠️ 运行时错误/超时：\n' + r.detail;
     }
+    const casesEl = document.getElementById('resultCases');
+    if (casesEl) casesEl.innerHTML = window.casesHtml ? window.casesHtml(r.cases, r.submissionId) : '';
   }
 
   document.getElementById('resultPanelClose').addEventListener('click', () => {
@@ -245,6 +247,16 @@
     if (!sub.compile_ok) return '<span class="sub-badge ce">编译错误</span>';
     return sub.all_passed ? '<span class="sub-badge pass">✅ 全部通过</span>' : '<span class="sub-badge fail">❌ 未通过</span>';
   }
+  function appendCases(div, cases, sid) {
+    if (!cases || !window.casesHtml) return;
+    const html = window.casesHtml(cases, sid);
+    if (!html) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'sub-cases';
+    wrap.innerHTML = html;
+    div.appendChild(wrap);
+    div.dataset.casesLoaded = '1';
+  }
   function prependSub(sub) {
     const empty = document.querySelector('#subList .empty-tip') || document.querySelector('#tab-history .empty-tip');
     if (empty) empty.remove();
@@ -253,7 +265,19 @@
     div.innerHTML = '<div class="sub-head"><span>' + fmtTime(sub.created_at) + '</span>' + badge(sub) + '</div>' +
       '<div class="sub-code"></div>';
     div.querySelector('.sub-code').textContent = sub.code;
-    div.querySelector('.sub-head').addEventListener('click', () => div.classList.toggle('open'));
+    // 刚判题的提交自带 cases，直接渲染，无需展开时再请求
+    appendCases(div, sub.cases, sub.id);
+    div.querySelector('.sub-head').addEventListener('click', async () => {
+      div.classList.toggle('open');
+      if (div.classList.contains('open') && !div.dataset.casesLoaded && sub.id) {
+        div.dataset.casesLoaded = '1';
+        try {
+          const resp = await fetch('/api/submissions/' + sub.id, { headers: { Accept: 'application/json' } });
+          const r = await resp.json();
+          appendCases(div, r && r.cases, sub.id);
+        } catch (e) { /* 老提交无工件，静默 */ }
+      }
+    });
     document.getElementById('subList').prepend(div);
   }
   (window.PAGE.submissions || []).forEach(prependSub);

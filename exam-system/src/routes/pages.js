@@ -169,7 +169,7 @@ function renderProg(req, res, mode) {
   // 两份源码只对管理员下发（普通用户已在上面 delete 掉，页面显示占位说明）。
   res.render('prog', {
     title: hit.question.title, activeNav: 'exam',
-    extraCss: ['/css/prog.css'], extraJs: ['/js/common.js', '/js/prog.js'],
+    extraCss: ['/css/prog.css'], extraJs: ['/js/common.js', '/js/cases.js', '/js/prog.js'],
     exam: stripExamForRole(exam, req.user), meta, question,
     canSeeSolution: true, canSeeCode: isAdmin, page, renderStem,
     backHref: mode === 'exam' ? '/exam/' + examId : '/review' + (page.sessionId ? '/session/' + page.sessionId : '')
