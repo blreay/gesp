@@ -15,5 +15,6 @@ const newTp = fs.readFileSync(srcFile, 'utf8');
 const oldLit = JSON.stringify(oldTp), newLit = JSON.stringify(newTp);
 const n = raw.split(oldLit).length - 1;
 if (n !== 1) { console.error('旧字面量在文件中出现', n, '次（应为 1），放弃写回，请人工处理'); process.exit(1); }
-fs.writeFileSync(file, raw.replace(oldLit, newLit));
+// 必须用函数 replacer：newLit 含 $'/$&/$n 等序列时字符串 replace 会做模式展开损坏文件
+fs.writeFileSync(file, raw.replace(oldLit, () => newLit));
 console.log('OK 写回', file, qid);

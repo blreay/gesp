@@ -144,7 +144,7 @@ for (const file of files) {
       const oldLit = JSON.stringify(tp), newLit = JSON.stringify(r.src);
       const n = rawOut.split(oldLit).length - 1;
       if (n !== 1) { manual.push({ file, qid: q.id, why: '字面量出现' + n + '次' }); continue; }
-      rawOut = rawOut.replace(oldLit, newLit);
+      rawOut = rawOut.replace(oldLit, () => newLit); // 函数 replacer：避免 newLit 中 $'/$&/$n 被当替换模式展开
       changed = true;
       done.push({ file, qid: q.id });
     }
